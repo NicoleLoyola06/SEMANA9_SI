@@ -17,7 +17,8 @@ from sklearn.metrics import (
     precision_score,
     recall_score,
     f1_score,
-    confusion_matrix
+    confusion_matrix,
+    ConfusionMatrixDisplay
 )
 
 from sklearn.linear_model import LogisticRegression
@@ -26,6 +27,12 @@ from sklearn.ensemble import RandomForestClassifier
 from sklearn.svm import SVC
 from sklearn.neural_network import MLPClassifier
 from sklearn.cluster import KMeans
+
+# ============================================================
+# CREAR CARPETA RESULTADOS
+# ============================================================
+
+os.makedirs("resultados", exist_ok=True)
 
 # ============================================================
 # SISTEMA INTELIGENTE
@@ -51,7 +58,6 @@ print("\n=== GENERANDO DATASET ===")
 
 np.random.seed(42)
 
-# 400 pacientes (300 originales + 100 adicionales)
 n = 400
 
 datos = pd.DataFrame({
@@ -65,7 +71,10 @@ datos = pd.DataFrame({
     "diabetes": np.random.randint(0, 2, n)
 })
 
-# Variable objetivo
+# ============================================================
+# VARIABLE OBJETIVO
+# ============================================================
+
 datos["riesgo_alto"] = (
     (datos["oxigenacion"] < 90) |
     (datos["temperatura"] > 38.5) |
@@ -161,7 +170,28 @@ print("Ruta recomendada:")
 print(ruta)
 
 # ============================================================
-# PROBABILIDAD DE BAYES
+# GRAFICO BFS
+# ============================================================
+
+plt.figure(figsize=(10, 2))
+
+x = list(range(len(ruta)))
+y = [1] * len(ruta)
+
+plt.plot(x, y, marker='o')
+
+for i, nodo in enumerate(ruta):
+    plt.text(i, 1.02, nodo, ha='center')
+
+plt.yticks([])
+plt.title("Ruta BFS en la posta médica")
+
+plt.savefig("resultados/ruta_bfs.png")
+
+plt.close()
+
+# ============================================================
+# REGLA DE BAYES
 # ============================================================
 
 print("\n=== REGLA DE BAYES ===")
@@ -237,6 +267,11 @@ modelos = {
 
 resultados = []
 
+mejor_modelo_obj = None
+mejor_f1 = 0
+mejor_pred = None
+mejor_nombre = ""
+
 for nombre, modelo in modelos.items():
 
     modelo.fit(X_train, y_train)
@@ -256,6 +291,12 @@ for nombre, modelo in modelos.items():
         "F1": f1
     })
 
+    if f1 > mejor_f1:
+        mejor_f1 = f1
+        mejor_modelo_obj = modelo
+        mejor_pred = pred
+        mejor_nombre = nombre
+
     print(f"\nModelo: {nombre}")
 
     print("Accuracy:", round(acc, 3))
@@ -270,6 +311,24 @@ resultados_df = pd.DataFrame(resultados)
 
 print("\n=== COMPARACIÓN FINAL ===")
 print(resultados_df)
+
+# ============================================================
+# MATRIZ DE CONFUSIÓN EN IMAGEN
+# ============================================================
+
+matriz = confusion_matrix(y_test, mejor_pred)
+
+disp = ConfusionMatrixDisplay(
+    confusion_matrix=matriz
+)
+
+disp.plot()
+
+plt.title(f"Matriz de Confusión - {mejor_nombre}")
+
+plt.savefig("resultados/matriz_confusion.png")
+
+plt.close()
 
 # ============================================================
 # CLUSTERING
@@ -292,12 +351,31 @@ print(
 )
 
 # ============================================================
-# VISUALIZACIÓN
+# GRAFICO DE CLUSTERS
+# ============================================================
+
+plt.figure(figsize=(8, 6))
+
+scatter = plt.scatter(
+    datos["edad"],
+    datos["oxigenacion"],
+    c=datos["cluster"]
+)
+
+plt.xlabel("Edad")
+plt.ylabel("Oxigenación")
+
+plt.title("Clusters de pacientes (Edad vs Oxigenación)")
+
+plt.savefig("resultados/clusters_edad_oxigenacion.png")
+
+plt.close()
+
+# ============================================================
+# VISUALIZACIÓN DE MODELOS
 # ============================================================
 
 print("\n=== GENERANDO RESULTADOS ===")
-
-os.makedirs("resultados", exist_ok=True)
 
 plt.figure(figsize=(8, 5))
 
@@ -312,6 +390,12 @@ plt.ylabel("F1-score")
 plt.tight_layout()
 
 plt.savefig("resultados/comparacion_modelos.png")
+
+plt.close()
+
+# ============================================================
+# EXPORTAR ARCHIVOS
+# ============================================================
 
 resultados_df.to_csv(
     "resultados/metricas_modelos.csv",
@@ -352,9 +436,7 @@ print(
 
 nuevo_paciente_escalado = scaler.transform(nuevo_paciente)
 
-mejor_modelo = modelos["Random Forest"]
-
-prediccion = mejor_modelo.predict(
+prediccion = mejor_modelo_obj.predict(
     nuevo_paciente_escalado
 )[0]
 
@@ -362,5 +444,34 @@ if prediccion == 1:
     print("\nPredicción ML: RIESGO ALTO")
 else:
     print("\nPredicción ML: RIESGO BAJO")
+
+# ============================================================
+# CONCLUSIONES
+# ============================================================
+
+print("\n=== CONCLUSIÓN DEL MODELO ===")
+
+print(f"""
+El modelo seleccionado fue: {mejor_nombre}
+
+Este modelo presentó el mejor F1-score,
+por lo que sería recomendable para
+una posta médica debido a su capacidad
+de detectar pacientes de alto riesgo.
+""")
+
+print("\n=== REFLEXIÓN ÉTICA ===")
+
+print("""
+Este sistema no reemplaza al médico.
+
+Solo sirve como apoyo para priorizar pacientes.
+
+Debe utilizarse respetando:
+- privacidad de datos
+- supervisión profesional
+- transparencia
+- prevención de sesgos
+""")
 
 print("\n=== FIN DEL PROYECTO ===")
